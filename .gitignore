@@ -1,0 +1,11 @@
+# Compiled classes
+bin/
+*.class
+
+# Local database (created automatically on first run)
+*.db
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
