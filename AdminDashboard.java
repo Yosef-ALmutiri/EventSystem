@@ -38,10 +38,10 @@ public class AdminDashboard extends JFrame {
         JTabbedPane tabbedPane = new JTabbedPane();
 
         JPanel usersPanel = createUsersPanel();
-        tabbedPane.addTab("Manage users", usersPanel);
+        tabbedPane.addTab("Manage Users", usersPanel);
 
         JPanel statsPanel = createStatsPanel();
-        tabbedPane.addTab("System reports", statsPanel);
+        tabbedPane.addTab("System Reports", statsPanel);
 
         add(tabbedPane);
         setVisible(true);
@@ -60,12 +60,12 @@ public class AdminDashboard extends JFrame {
         JPanel buttonPanel = new JPanel();
         buttonPanel.setLayout(new FlowLayout(FlowLayout.CENTER, 20, 10));
 
-        JButton refreshBtn = new JButton("Refresh list");
-        JButton deleteBtn = new JButton("Delete selected user");
-        JButton switchBtn = new JButton("Switch Role"); 
+        JButton refreshBtn = new JButton("Refresh List");
+        JButton deleteBtn = new JButton("Delete Selected User");
+        JButton switchBtn = new JButton("Switch Role");
 
         buttonPanel.add(refreshBtn);
-        buttonPanel.add(switchBtn); 
+        buttonPanel.add(switchBtn);
         buttonPanel.add(deleteBtn);
 
         JPanel searchJPanel = new JPanel();
@@ -98,7 +98,7 @@ public class AdminDashboard extends JFrame {
                      JOptionPane.showMessageDialog(this, "Cannot change Admin role!");
                 } else {
                     switchUserRole(id, currentRole);
-                    loadUsersData(model, ""); 
+                    loadUsersData(model, "");
                 }
             }
         });
@@ -109,8 +109,14 @@ public class AdminDashboard extends JFrame {
                 JOptionPane.showMessageDialog(this, "Please select a user to delete!");
             } else {
                 int id = (int) table.getValueAt(selectedRow, 0);
-                deleteUser(id);
-                loadUsersData(model, "");
+                String role = (String) table.getValueAt(selectedRow, 2);
+
+                if (role.equals("Admin")) {
+                    JOptionPane.showMessageDialog(this, "Cannot delete an Admin account!");
+                } else {
+                    deleteUser(id);
+                    loadUsersData(model, "");
+                }
             }
         });
 
@@ -125,13 +131,13 @@ public class AdminDashboard extends JFrame {
         JPanel panel = new JPanel(new BorderLayout());
 
         String[] reportNames = {
-                "Total registrations per event",
-                "Most attended categories",
-                "Capacity utilization"
+                "Total Registrations per Event",
+                "Most Attended Categories",
+                "Capacity Utilization"
         };
 
         JComboBox<String> reportSelector = new JComboBox<>(reportNames);
-        JButton generateBtn = new JButton("Generate report");
+        JButton generateBtn = new JButton("Generate Report");
         JTable table = new JTable();
         JScrollPane scrollPane = new JScrollPane(table);
 
@@ -175,9 +181,9 @@ public class AdminDashboard extends JFrame {
                             SELECT
                               e.id AS event_id,
                               e.title AS event_title,
-                              e.capacity,
+                              e.capacity + COUNT(t.id) AS total_capacity,
                               COUNT(t.id) AS total_registrations,
-                              ROUND((COUNT(t.id) * 100.0) / e.capacity, 2) AS utilization_percent
+                              ROUND((COUNT(t.id) * 100.0) / (e.capacity + COUNT(t.id)), 2) AS utilization_percent
                             FROM events e
                             LEFT JOIN tickets t
                               ON t.event_id = e.id
@@ -252,12 +258,19 @@ public class AdminDashboard extends JFrame {
         int confirm = JOptionPane.showConfirmDialog(this, "Are you sure you want to delete this user?", "Warning",
                 JOptionPane.YES_NO_OPTION);
         if (confirm == JOptionPane.YES_OPTION) {
-            String sql = "DELETE FROM users WHERE id = ?";
+            // Delete the user's tickets first, so no ticket points to a missing user
+            String deleteTicketsSql = "DELETE FROM tickets WHERE user_id = ?";
+            String deleteUserSql = "DELETE FROM users WHERE id = ?";
 
             try (Connection conn = DatabaseHelper.connect();
-                    PreparedStatement pstmt = conn.prepareStatement(sql)) {
-                pstmt.setInt(1, id);
-                pstmt.executeUpdate();
+                    PreparedStatement deleteTickets = conn.prepareStatement(deleteTicketsSql);
+                    PreparedStatement deleteUser = conn.prepareStatement(deleteUserSql)) {
+                conn.setAutoCommit(false);
+                deleteTickets.setInt(1, id);
+                deleteTickets.executeUpdate();
+                deleteUser.setInt(1, id);
+                deleteUser.executeUpdate();
+                conn.commit();
                 JOptionPane.showMessageDialog(this, "User deleted successfully!");
 
             } catch (Exception e) {
@@ -269,16 +282,16 @@ public class AdminDashboard extends JFrame {
     private void switchUserRole(int id, String currentRole) {
         String newRole = currentRole.equals("Organizer") ? "Attendee" : "Organizer";
         String sql = "UPDATE users SET role = ? WHERE id = ?";
-        
+
         try (Connection conn = DatabaseHelper.connect();
              PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            
+
             pstmt.setString(1, newRole);
             pstmt.setInt(2, id);
             pstmt.executeUpdate();
-            
+
             JOptionPane.showMessageDialog(this, "User role changed to: " + newRole);
-            
+
         } catch (Exception e) {
             JOptionPane.showMessageDialog(this, "Error updating role: " + e.getMessage());
         }
